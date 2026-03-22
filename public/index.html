@@ -8,6 +8,7 @@
         :root { --bg: #09090b; --card: rgba(24, 24, 27, 0.8); --text: #f8fafc; --accent: #8b5cf6; --accent-hover: #7c3aed; }
         body { 
             background-color: var(--bg);
+            /* Default background - gets overwritten by JS if custom URL exists */
             background-image: linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=1965&auto=format&fit=crop'); 
             background-size: cover; background-position: center; background-attachment: fixed;
             font-family: 'Inter', sans-serif; color: var(--text); margin: 0; padding: 2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; 
@@ -48,6 +49,19 @@
 
 <script>
     if (!localStorage.getItem('loggedIn')) window.location.href = 'login.html';
+
+    // Fetch custom background on load
+    window.addEventListener('load', () => {
+        fetch('/api/settings/background')
+            .then(res => res.json())
+            .then(data => {
+                if (data.url && data.url.trim() !== "") {
+                    // Keep the gradient overlay but use the new image
+                    document.body.style.backgroundImage = `linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('${data.url}')`;
+                }
+            })
+            .catch(err => console.error("Could not load custom background:", err));
+    });
 </script>
 
 <div class="menu-btn" onclick="openNav()">☰ Menu</div>
@@ -151,7 +165,6 @@
 
         currentBatchRatings.push(rating);
         
-        // Convert to out of 10 scale for display
         let mean = currentBatchRatings.reduce((a, b) => a + b, 0) / currentBatchRatings.length;
         let scaleTo10 = mean / 10;
         document.getElementById('liveScoreValue').innerText = scaleTo10.toFixed(1);
@@ -161,7 +174,6 @@
     }
 
     async function submitFinalMean() {
-        // Calculate final mean and convert to out of 10
         let mean100 = currentBatchRatings.reduce((a, b) => a + b, 0) / currentBatchRatings.length;
         let finalMean = parseFloat((mean100 / 10).toFixed(1)); 
         

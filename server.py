@@ -15,6 +15,10 @@ def init_db():
     c.execute("CREATE TABLE IF NOT EXISTS Persons (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT);")
     c.execute("CREATE TABLE IF NOT EXISTS Ratings (id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER, rating REAL, image_data TEXT);")
     
+    # New Settings Table for Background URL
+    c.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);")
+    c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('background_url', '')")
+    
     # Safely add the 'name_changed' column to existing databases without breaking them
     try:
         c.execute("ALTER TABLE Users ADD COLUMN name_changed INTEGER DEFAULT 0")
@@ -46,12 +50,24 @@ class FaceRaterAPI(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path == '/api/users':
+        
+        # New Background Fetch Endpoint
+        if parsed.path == '/api/settings/background':
+            conn = sqlite3.connect(DB_NAME)
+            c = conn.cursor()
+            c.execute("SELECT value FROM settings WHERE key='background_url'")
+            result = c.fetchone()
+            conn.close()
+            bg_url = result[0] if result else ''
+            self.send_json({"url": bg_url})
+            
+        elif parsed.path == '/api/users':
             conn = sqlite3.connect(DB_NAME)
             conn.row_factory = sqlite3.Row
             users = [dict(row) for row in conn.cursor().execute("SELECT id, username, role, name_changed FROM Users").fetchall()]
             conn.close()
             self.send_json(users)
+            
         elif parsed.path == '/api/data':
             conn = sqlite3.connect(DB_NAME)
             conn.row_factory = sqlite3.Row
@@ -71,7 +87,13 @@ class FaceRaterAPI(http.server.SimpleHTTPRequestHandler):
         c = conn.cursor()
 
         try:
-            if parsed.path == '/api/login':
+            # New Background Save Endpoint
+            if parsed.path == '/api/settings/background':
+                new_url = body.get('url', '')
+                c.execute("UPDATE settings SET value=? WHERE key='background_url'", (new_url,))
+                self.send_json({"status": "success", "message": "Background updated"})
+                
+            elif parsed.path == '/api/login':
                 c.execute("SELECT id, role FROM Users WHERE username = ? AND password = ?", (body.get('username'), body.get('password')))
                 user = c.fetchone()
                 if user:

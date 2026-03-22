@@ -7,6 +7,7 @@
         :root { --bg: #09090b; --card: rgba(24, 24, 27, 0.85); --text: #f8fafc; --danger: #ef4444; --accent: #3b82f6; }
         body { 
             background-color: var(--bg);
+            /* Default background - gets overwritten by JS if custom URL exists */
             background-image: linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=1965&auto=format&fit=crop'); 
             background-size: cover; background-position: center; background-attachment: fixed;
             font-family: 'Inter', sans-serif; color: var(--text); padding: 4rem 2rem 2rem 2rem; max-width: 900px; margin: auto; 
@@ -24,7 +25,7 @@
         .menu-btn:hover { background: var(--accent); }
 
         .card { background: var(--card); backdrop-filter: blur(10px); padding: 2rem; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);}
-        h1, h2 { color: var(--accent); margin-top: 0; }
+        h1, h2, h3 { color: var(--accent); margin-top: 0; }
         
         table { width: 100%; border-collapse: collapse; margin-top: 15px; background: rgba(0,0,0,0.5); border-radius: 8px; overflow: hidden; }
         th, td { padding: 15px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); }
@@ -45,6 +46,19 @@
         alert("Unauthorized Access.");
         window.location.href = 'login.html';
     }
+
+    // Fetch custom background on load
+    window.addEventListener('load', () => {
+        fetch('/api/settings/background')
+            .then(res => res.json())
+            .then(data => {
+                if (data.url && data.url.trim() !== "") {
+                    document.body.style.backgroundImage = `linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('${data.url}')`;
+                    document.getElementById('bg-url-input').value = data.url; // Fill the box with current URL
+                }
+            })
+            .catch(err => console.error("Could not load custom background:", err));
+    });
 </script>
 
 <div class="menu-btn" onclick="openNav()">☰ Admin Menu</div>
@@ -55,6 +69,24 @@
     <button onclick="changeUsernamePrompt()">✎ Change Admin Name</button>
     <button onclick="changePasswordPrompt()">🔒 Change Password</button>
     <button onclick="logout()" style="color: #ef4444;">🚪 Logout</button>
+</div>
+
+<div class="card">
+    <h3>Change App Background Image</h3>
+    
+    <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 5px;">Option 1: Paste an image URL</p>
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+        <input type="text" id="bg-url-input" placeholder="https://example.com/my-image.jpg">
+        <button class="btn-action" onclick="updateBackground()">Save Link</button>
+    </div>
+
+    <div style="padding-top: 15px; border-top: 1px dashed rgba(255,255,255,0.2);">
+        <p style="font-size: 0.9em; opacity: 0.8; margin-bottom: 5px;">Option 2: Upload from your device (Max 2MB)</p>
+        <div style="display: flex; gap: 10px;">
+            <input type="file" id="bg-file-input" accept="image/*" style="background: rgba(0,0,0,0.5); padding: 8px;">
+            <button class="btn-action" onclick="uploadLocalBackground()">Upload Image</button>
+        </div>
+    </div>
 </div>
 
 <div class="card">
@@ -94,6 +126,64 @@
     function openNav() { document.getElementById("mySidebar").style.width = "250px"; }
     function closeNav() { document.getElementById("mySidebar").style.width = "0"; }
 
+    /* NEW: Update Background Function */
+    async function updateBackground() {
+        const url = document.getElementById('bg-url-input').value;
+        const response = await fetch('/api/settings/background', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: url })
+        });
+        
+        if (response.ok) {
+            alert('✅ Background updated! Anyone who visits the site will now see it.');
+            // Update admin's background instantly
+            document.body.style.backgroundImage = `linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('${url}')`;
+        } else {
+            alert('❌ Failed to update background.');
+        }
+    }
+    
+    /* NEW: Upload Local Image Function */
+    async function uploadLocalBackground() {
+        const fileInput = document.getElementById('bg-file-input');
+        
+        if (!fileInput.files || fileInput.files.length === 0) {
+            return alert("⚠️ Please select an image file first.");
+        }
+
+        const file = fileInput.files[0];
+
+        // Safety check: Prevent massive files from crashing the free server
+        if (file.size > 2 * 1024 * 1024) { // 2 Megabytes
+            return alert("❌ File is too large! Please choose an image under 2MB.");
+        }
+
+        // Convert the image file into a Base64 text string
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const base64ImageString = e.target.result; 
+
+            // Send it to the server exactly like we sent the URL link
+            const response = await fetch('/api/settings/background', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: base64ImageString })
+            });
+            
+            if (response.ok) {
+                alert('✅ Local image uploaded! Anyone who visits the site will now see it.');
+                // Update admin's background instantly
+                document.body.style.backgroundImage = `linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('${base64ImageString}')`;
+                document.getElementById('bg-file-input').value = ""; // Clear the input
+            } else {
+                alert('❌ Failed to upload background.');
+            }
+        };
+        
+        // This triggers the conversion process
+        reader.readAsDataURL(file);
+    }
     async function loadData() {
         const res = await fetch('/api/data');
         const data = await res.json();
