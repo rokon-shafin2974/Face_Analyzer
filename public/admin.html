@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin Dashboard - Face Analyzer</title>
+    <style>
+        :root { --bg: #09090b; --card: rgba(24, 24, 27, 0.85); --text: #f8fafc; --danger: #ef4444; --accent: #3b82f6; }
+        body { 
+            background-color: var(--bg);
+            background-image: linear-gradient(rgba(9, 9, 11, 0.8), rgba(9, 9, 11, 0.9)), url('https://images.unsplash.com/photo-1620712943543-bcc4688e7485?q=80&w=1965&auto=format&fit=crop'); 
+            background-size: cover; background-position: center; background-attachment: fixed;
+            font-family: 'Inter', sans-serif; color: var(--text); padding: 4rem 2rem 2rem 2rem; max-width: 900px; margin: auto; 
+        }
+        
+        /* Sliding Sidebar CSS */
+        .sidebar { height: 100%; width: 0; position: fixed; z-index: 1000; top: 0; left: 0; background-color: rgba(9, 9, 11, 0.95); backdrop-filter: blur(15px); overflow-x: hidden; transition: 0.4s; padding-top: 60px; border-right: 1px solid rgba(255,255,255,0.1); }
+        .sidebar p { color: #94a3b8; padding: 0 32px; font-size: 14px; margin-bottom: 20px;}
+        .sidebar button { padding: 15px 32px; text-decoration: none; font-size: 16px; color: #f1f1f1; display: block; transition: 0.3s; background: transparent; text-align: left; border: none; width: 100%; cursor: pointer; margin: 0; border-radius: 0; font-weight: normal;}
+        .sidebar button:hover { color: var(--accent); background: rgba(255,255,255,0.05); transform: none; }
+        .sidebar .closebtn { position: absolute; top: 10px; right: 25px; font-size: 36px; color: white; text-decoration: none; cursor: pointer;}
+        .sidebar .closebtn:hover { color: var(--accent); }
+        
+        .menu-btn { position: absolute; top: 20px; left: 20px; font-size: 18px; font-weight: bold; background: rgba(0,0,0,0.5); border: 1px solid var(--accent); padding: 10px 15px; border-radius: 8px; cursor: pointer; z-index: 10; transition: 0.3s;}
+        .menu-btn:hover { background: var(--accent); }
+
+        .card { background: var(--card); backdrop-filter: blur(10px); padding: 2rem; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);}
+        h1, h2 { color: var(--accent); margin-top: 0; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; background: rgba(0,0,0,0.5); border-radius: 8px; overflow: hidden; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        th { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+        
+        button.btn-action { padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; background: var(--accent); transition: 0.2s; }
+        button.btn-action:hover { opacity: 0.8; }
+        .btn-danger { background: var(--danger) !important; }
+        
+        .form-group { display: flex; gap: 10px; margin-bottom: 20px; }
+        input, select { flex: 1; padding: 12px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; background: rgba(0,0,0,0.5); color: white; }
+    </style>
+</head>
+<body>
+
+<script>
+    if (localStorage.getItem('role') !== 'admin') {
+        alert("Unauthorized Access.");
+        window.location.href = 'login.html';
+    }
+</script>
+
+<div class="menu-btn" onclick="openNav()">☰ Admin Menu</div>
+
+<div id="mySidebar" class="sidebar">
+    <a class="closebtn" onclick="closeNav()">&times;</a>
+    <p id="sidebarUserText"></p>
+    <button onclick="changeUsernamePrompt()">✎ Change Admin Name</button>
+    <button onclick="changePasswordPrompt()">🔒 Change Password</button>
+    <button onclick="logout()" style="color: #ef4444;">🚪 Logout</button>
+</div>
+
+<div class="card">
+    <h2>Batch Data Management (Mean Ratings)</h2>
+    <table>
+        <thead><tr><th>Record ID</th><th>Subject Name</th><th>Final Mean Score (Out of 10)</th><th>Action</th></tr></thead>
+        <tbody id="dataTable">
+            <tr><td colspan="4" style="text-align:center;">Loading data...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>User Management</h2>
+    <div class="form-group">
+        <input type="text" id="newUsername" placeholder="New Username">
+        <input type="password" id="newPassword" placeholder="Password">
+        <select id="newRole">
+            <option value="user">Standard User</option>
+            <option value="admin">Administrator</option>
+        </select>
+        <button class="btn-action" onclick="addUser()">+ Add User</button>
+    </div>
+
+    <table>
+        <thead><tr><th>User ID</th><th>Username</th><th>Role</th><th>Name Changed?</th><th>Action</th></tr></thead>
+        <tbody id="userTable">
+            <tr><td colspan="5" style="text-align:center;">Loading users...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+    document.getElementById('sidebarUserText').innerText = `Logged in as: ${localStorage.getItem('username')}`;
+
+    /* Sidebar Controls */
+    function openNav() { document.getElementById("mySidebar").style.width = "250px"; }
+    function closeNav() { document.getElementById("mySidebar").style.width = "0"; }
+
+    async function loadData() {
+        const res = await fetch('/api/data');
+        const data = await res.json();
+        const tbody = document.getElementById('dataTable');
+        tbody.innerHTML = data.length === 0 ? '<tr><td colspan="4" style="text-align:center;">No ratings found.</td></tr>' : '';
+        
+        data.forEach(item => {
+            tbody.innerHTML += `
+                <tr>
+                    <td>${item.id}</td>
+                    <td>${item.subject_name}</td>
+                    <td><strong style="font-size: 18px; color: #a855f7;">${item.rating}</strong> / 10</td>
+                    <td><button class="btn-action btn-danger" onclick="deleteData(${item.id})">Delete</button></td>
+                </tr>
+            `;
+        });
+    }
+
+    async function loadUsers() {
+        const res = await fetch('/api/users');
+        const users = await res.json();
+        const tbody = document.getElementById('userTable');
+        tbody.innerHTML = '';
+        
+        users.forEach(user => {
+            let changedStatus = user.name_changed === 1 ? '<span style="color: #ef4444;">Yes</span>' : '<span style="color: #10b981;">No</span>';
+            tbody.innerHTML += `
+                <tr>
+                    <td>${user.id}</td>
+                    <td>${user.username}</td>
+                    <td>${user.role}</td>
+                    <td>${changedStatus}</td>
+                    <td><button class="btn-action btn-danger" onclick="deleteUser(${user.id})">Remove</button></td>
+                </tr>
+            `;
+        });
+    }
+
+    async function addUser() {
+        const username = document.getElementById('newUsername').value;
+        const password = document.getElementById('newPassword').value;
+        const role = document.getElementById('newRole').value;
+        if(!username || !password) return alert("Fill all fields.");
+        await fetch('/api/users/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password, role }) });
+        loadUsers();
+    }
+
+    async function deleteUser(id) {
+        if(confirm("Permanently delete this user?")) {
+            await fetch('/api/users/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+            loadUsers();
+        }
+    }
+
+    async function deleteData(id) {
+        if(confirm("Permanently delete this rating record?")) {
+            await fetch('/api/data/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+            loadData();
+        }
+    }
+
+    async function changePasswordPrompt() {
+        const oldPass = prompt("Enter your current Admin password:");
+        if(!oldPass) return;
+        const newPass = prompt("Enter your new Admin password:");
+        if(!newPass) return;
+
+        const res = await fetch('/api/change_password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: localStorage.getItem('username'), old_password: oldPass, new_password: newPass })
+        });
+        const data = await res.json();
+        alert(data.message || data.error);
+        closeNav();
+    }
+
+    async function changeUsernamePrompt() {
+        const newName = prompt("Enter your new Admin Username. (NOTE: You can only do this ONCE):");
+        if(!newName) return;
+
+        const res = await fetch('/api/change_username', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ old_username: localStorage.getItem('username'), new_username: newName })
+        });
+        const data = await res.json();
+        alert(data.message || data.error);
+        
+        if (data.status === 'success') {
+            localStorage.setItem('username', newName);
+            document.getElementById('sidebarUserText').innerText = `Logged in as: ${newName}`;
+            loadUsers(); // Refresh table to show updated status
+        }
+        closeNav();
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = 'login.html';
+    }
+
+    window.onload = () => { loadUsers(); loadData(); };
+</script>
+
+</body>
+</html>
