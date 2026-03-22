@@ -26,13 +26,13 @@ def init_db():
         pass # Column already exists
 
     # Create default admin and standard user if they don't exist
-    c.execute("SELECT * FROM Users WHERE role = 'admin'")
+    c.execute("SELECT * FROM Users WHERE role = 'shafin'")
     if not c.fetchone():
-        c.execute("INSERT INTO Users (username, password, role) VALUES ('admin', 'admin123', 'admin')")
+        c.execute("INSERT INTO Users (username, password, role) VALUES ('shafin', '29743115', 'admin')")
     
-    c.execute("SELECT * FROM Users WHERE username = 'user'")
+    c.execute("SELECT * FROM Users WHERE username = 'rokon'")
     if not c.fetchone():
-        c.execute("INSERT INTO Users (username, password, role) VALUES ('user', 'user123', 'user')")
+        c.execute("INSERT INTO Users (username, password, role) VALUES ('rokon', 'user123', 'user')")
 
     conn.commit()
     conn.close()
